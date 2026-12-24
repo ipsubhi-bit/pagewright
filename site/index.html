@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagewright – free online PDF editor</title>
+<meta name="description" content="Edit the real text and images in a PDF, comment, sign, fill forms, redact, organize pages and convert files. Runs in your browser; your files are not uploaded.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><img src="favicon.svg" alt="" width="26" height="26"><span>Pagewright</span></div>
+  <button class="ib doc" data-act="sidebar" data-i="panel-left" title="Show or hide the side panel"></button>
+  <input id="fname" class="doc" aria-label="File name" spellcheck="false">
+  <span id="dirty" class="doc" hidden>Edited</span>
+  <div class="grow"></div>
+  <button class="ib doc" data-act="undo" data-i="undo-2" title="Undo (Ctrl+Z)"></button>
+  <button class="ib doc" data-act="redo" data-i="redo-2" title="Redo (Ctrl+Y)"></button>
+  <button class="ib doc" data-act="find" data-i="search" title="Find and replace (Ctrl+F)"></button>
+  <button class="ib doc" data-act="print" data-i="printer" title="Print (Ctrl+P)"></button>
+  <button class="ib" data-act="theme" data-i="sun-moon" title="Light or dark"></button>
+  <button class="tb" data-act="open" data-i="file-up">Open</button>
+  <button class="tb main doc" data-act="save" data-i="download">Download</button>
+</header>
+<nav id="modes" class="doc" role="tablist" aria-label="Tools"></nav>
+<div id="bar" class="doc" role="toolbar" aria-label="Tool options"></div>
+<main id="work" class="doc">
+  <aside id="side"></aside>
+  <section id="view" tabindex="0" aria-label="Pages"><div id="pages"></div></section>
+  <section id="grid" hidden aria-label="Organize pages"></section>
+  <div id="zoom"><button class="ib" data-act="prev" data-i="chevron-left" title="Previous page"></button><label><input id="pno" inputmode="numeric" aria-label="Page number"> / <span id="pcount"></span></label><button class="ib" data-act="next" data-i="chevron-right" title="Next page"></button><i></i><button class="ib" data-act="zoomout" data-i="minus" title="Zoom out"></button><button id="zval" class="tb" data-act="zoomfit" title="Fit to width"></button><button class="ib" data-act="zoomin" data-i="plus" title="Zoom in"></button></div>
+</main>
+<section id="home">
+  <div class="intro">
+    <h1>Edit a PDF as if it were your own document</h1>
+    <p>Click any sentence and retype it. Change fonts, move pictures, sign, fill forms, redact, combine and convert.</p>
+    <p class="note">Your files are opened inside this browser and are not uploaded. Web fonts and text recognition are downloaded when you use them.</p>
+  </div>
+  <div id="drop">
+    <span class="big" data-i="file-up"></span>
+    <h2>Drop a file here</h2>
+    <button class="tb main" data-act="open">Choose a file</button>
+    <div class="alt"><button data-act="blank">Start with a blank page</button><button data-act="sample">Try the sample</button><button data-act="combine">Combine files</button></div>
+    <p>PDF, Word, Excel, PowerPoint, OpenDocument, RTF, text, Markdown, HTML, CSV, EPUB, MOBI, XPS, comics, SVG and most image types</p>
+  </div>
+  <footer><a id="src" href="licenses/mupdf-and-pagewright.txt">Free and open source under the AGPL</a>. Built on <a href="https://mupdf.com" rel="noopener">MuPDF</a> and <a href="https://harfbuzz.github.io" rel="noopener">HarfBuzz</a>.</footer>
+</section>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="busy" hidden><div><b></b><span></span></div></div>
+<input type="file" id="file" hidden>
+<noscript>Pagewright needs JavaScript to open and edit files.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
