@@ -34,6 +34,8 @@ There is no build step. Serve the `site` folder with any web server:
 
 Pushing to `main` publishes it with GitHub Pages, once **Settings > Pages > Source** is set to **GitHub Actions**.
 
+The landing page is `site/css/home.css` and `site/js/home.js`. Colours, including the one accent (`--pen`), are set at the top of `site/css/app.css`.
+
 ## What goes over the network
 
 The app itself, plus downloads from the jsDelivr CDN when you pick a web font, need one for a script the PDF's fonts lack, or first use text recognition. Your documents are not sent.
