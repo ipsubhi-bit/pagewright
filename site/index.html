@@ -6,7 +6,9 @@
 <title>Pagewright – free online PDF editor</title>
 <meta name="description" content="Edit the real text and images in a PDF, comment, sign, fill forms, redact, organize pages and convert files. Runs in your browser; your files are not uploaded.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/ui/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/home.css">
 </head>
 <body>
 <header id="top">
@@ -15,10 +17,12 @@
   <input id="fname" class="doc" aria-label="File name" spellcheck="false">
   <span id="dirty" class="doc" hidden>Edited</span>
   <div class="grow"></div>
+  <nav id="nav" aria-label="On this page"><a href="#does">What it does</a><a href="#formats">Formats</a><a href="#help">Help</a></nav>
   <button class="ib doc" data-act="undo" data-i="undo-2" title="Undo (Ctrl+Z)"></button>
   <button class="ib doc" data-act="redo" data-i="redo-2" title="Redo (Ctrl+Y)"></button>
   <button class="ib doc" data-act="find" data-i="search" title="Find and replace (Ctrl+F)"></button>
   <button class="ib doc" data-act="print" data-i="printer" title="Print (Ctrl+P)"></button>
+  <button class="ib doc" data-act="help" data-i="info" title="Keyboard shortcuts and help"></button>
   <button class="ib" data-act="theme" data-i="sun-moon" title="Light or dark"></button>
   <button class="tb" data-act="open" data-i="file-up">Open</button>
   <button class="tb main doc" data-act="save" data-i="download">Download</button>
@@ -31,25 +35,83 @@
   <section id="grid" hidden aria-label="Organize pages"></section>
   <div id="zoom"><button class="ib" data-act="prev" data-i="chevron-left" title="Previous page"></button><label><input id="pno" inputmode="numeric" aria-label="Page number"> / <span id="pcount"></span></label><button class="ib" data-act="next" data-i="chevron-right" title="Next page"></button><i></i><button class="ib" data-act="zoomout" data-i="minus" title="Zoom out"></button><button id="zval" class="tb" data-act="zoomfit" title="Fit to width"></button><button class="ib" data-act="zoomin" data-i="plus" title="Zoom in"></button></div>
 </main>
-<section id="home">
-  <div class="intro">
+<main id="home">
+  <section class="hero g">
+    <canvas id="sheets" aria-hidden="true"></canvas>
     <h1>Edit a PDF as if it were your own document</h1>
-    <p>Click any sentence and retype it. Change fonts, move pictures, sign, fill forms, redact, combine and convert.</p>
-    <p class="note">Your files are opened inside this browser and are not uploaded. Web fonts and text recognition are downloaded when you use them.</p>
-  </div>
-  <div id="drop">
-    <span class="big" data-i="file-up"></span>
-    <h2>Drop a file here</h2>
-    <button class="tb main" data-act="open">Choose a file</button>
-    <div class="alt"><button data-act="blank">Start with a blank page</button><button data-act="sample">Try the sample</button><button data-act="combine">Combine files</button></div>
-    <p>PDF, Word, Excel, PowerPoint, OpenDocument, RTF, text, Markdown, HTML, CSV, EPUB, MOBI, XPS, comics, SVG and most image types</p>
-  </div>
-  <footer><a id="src" href="licenses/mupdf-and-pagewright.txt">Free and open source under the AGPL</a>. Built on <a href="https://mupdf.com" rel="noopener">MuPDF</a> and <a href="https://harfbuzz.github.io" rel="noopener">HarfBuzz</a>.</footer>
-</section>
+    <p class="lead">Click any sentence and retype it. Change fonts, move pictures, sign, fill forms, redact, combine and convert.</p>
+    <div id="drop">
+      <div class="pick"><span class="big" data-i="file-up"></span><h2>Drop a file here</h2><button class="tb main" data-act="open">Choose a file</button></div>
+      <div class="alt"><button data-act="sample">Try the sample</button><button data-act="blank">Start with a blank page</button><button data-act="combine">Combine files</button></div>
+    </div>
+    <p class="note">Your files are opened inside this browser and are not uploaded.</p>
+  </section>
+
+  <section id="does" class="g">
+    <h2 class="rv">Mark it up, sign it, rearrange it, lock it</h2>
+    <ul class="verbs">
+      <li class="rv"><h3><span class="m-edit">Edit</span></h3><p>Retype text and the paragraph re-wraps in its own font. Change colours and alignment, swap pictures, add links, crop, and set watermarks, headers and page numbers.</p></li>
+      <li class="rv"><h3><span class="m-comment">Comment</span></h3><p>Highlight, underline and strike out. Leave notes, draw freehand, add shapes and stamps.</p></li>
+      <li class="rv"><h3><span class="m-sign">Fill &amp; sign<svg viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M4 27C40 6 52 8 44 24s18 8 34-6 16 2 8 12 26-4 44-14 12 6 4 13 40-10 62-12 30 4 100-6"/></svg></span></h3><p>Fill in form fields or make new ones. Draw, type or photograph your signature and place it on the page.</p></li>
+      <li class="rv"><h3><span>Organize</span><span class="m-pages" aria-hidden="true"><i></i><i></i><i></i></span></h3><p>Reorder, rotate, duplicate, delete and extract pages. Split one file or combine several.</p></li>
+      <li class="rv"><h3><span class="m-redact">Protect</span></h3><p>Redaction removes what is under the bar. Add AES-256 passwords and permissions, and strip out hidden details.</p></li>
+      <li class="rv"><h3><span class="m-scan">Recognize text</span></h3><p>Make scanned pages searchable, so you can find and copy their words. Works in 31 languages.</p></li>
+    </ul>
+  </section>
+
+  <section class="private g">
+    <h2>Your document never leaves your device.</h2>
+    <p class="rv">Pagewright runs inside this browser tab. Opening, editing and saving all happen on your own computer.</p>
+    <p class="rv">Web fonts and text recognition are downloaded from a public CDN when you use them. Your document is not sent with those requests.</p>
+  </section>
+
+  <section id="formats" class="g">
+    <h2 class="rv">Open almost anything. Save what you need.</h2>
+    <dl class="opens">
+      <div class="rv"><dt>Documents</dt><dd>PDF, DOCX, ODT, RTF, TXT, Markdown, HTML</dd></div>
+      <div class="rv"><dt>Spreadsheets</dt><dd>XLSX, XLS, ODS, CSV</dd></div>
+      <div class="rv"><dt>Slides</dt><dd>PPTX</dd></div>
+      <div class="rv"><dt>Books and comics</dt><dd>EPUB, MOBI, FB2, XPS, CBZ</dd></div>
+      <div class="rv"><dt>Pictures</dt><dd>SVG and most image types</dd></div>
+    </dl>
+    <dl class="saves"><div class="rv"><dt>Saves as</dt><dd>PDF</dd><dd>DOCX</dd><dd>XLSX</dd><dd>HTML</dd><dd>TXT</dd><dd>PNG</dd><dd>JPG</dd><dd>SVG</dd></div></dl>
+  </section>
+
+  <section id="help" class="g">
+    <h2 class="rv">Help</h2>
+    <div class="faq">
+      <details class="rv" name="faq" open><summary>How do I change text in a PDF?<span data-i="plus"></span></summary><p>Open the file, stay on the Edit tab and click the sentence. Type your change and the paragraph re-wraps. Press Undo if you don’t like it.</p></details>
+      <details class="rv" name="faq"><summary>Which fonts can I use?<span data-i="plus"></span></summary><p>The fonts inside the PDF, about 2,370 open web fonts, and your own TTF, OTF, TTC, WOFF and WOFF2 files. In Chrome and Edge you can also use the fonts installed on your computer.</p></details>
+      <details class="rv" name="faq"><summary>Why does a letter I typed look slightly different?<span data-i="plus"></span></summary><p>A PDF usually holds only the letters it uses. If you type one that is missing, a look-alike font supplies it. Pick another font for the whole paragraph if you want an exact match.</p></details>
+      <details class="rv" name="faq"><summary>How close are Word and Excel conversions?<span data-i="plus"></span></summary><p>They are approximate. Exported Word files keep text, fonts, colours and pictures, but tables become plain text. Charts, SmartArt and slide animations are not imported.</p></details>
+      <details class="rv" name="faq"><summary>Is a signature here a digital certificate?<span data-i="plus"></span></summary><p>No. It is a picture of your signature. Pagewright does not create certificate-based signatures, and editing a PDF that already has one makes that signature invalid.</p></details>
+      <details class="rv" name="faq"><summary>What can’t it open?<span data-i="plus"></span></summary><p>Old .doc and .ppt files and Apple iWork files. Save them as DOCX, PPTX or PDF first. Vertical text can be viewed but not edited.</p></details>
+    </div>
+    <div class="aside rv">
+      <h3>Keyboard shortcuts</h3>
+      <dl class="keys">
+        <div><dt>Open a file</dt><dd><kbd>Ctrl O</kbd></dd></div>
+        <div><dt>Save as PDF</dt><dd><kbd>Ctrl S</kbd></dd></div>
+        <div><dt>Undo</dt><dd><kbd>Ctrl Z</kbd></dd></div>
+        <div><dt>Redo</dt><dd><kbd>Ctrl Y</kbd></dd></div>
+        <div><dt>Find and replace</dt><dd><kbd>Ctrl F</kbd></dd></div>
+        <div><dt>Print</dt><dd><kbd>Ctrl P</kbd></dd></div>
+        <div><dt>Zoom in or out</dt><dd><kbd>Ctrl +</kbd> <kbd>Ctrl −</kbd></dd></div>
+        <div><dt>Fit to width</dt><dd><kbd>Ctrl 0</kbd></dd></div>
+        <div><dt>Next or previous page</dt><dd><kbd>PgDn</kbd> <kbd>PgUp</kbd></dd></div>
+      </dl>
+      <p>These work once a file is open. On a Mac, use ⌘ instead of Ctrl.</p>
+      <h3>Something not working?</h3>
+      <p><a id="bug" href="https://github.com/ipsubhi-bit/pagewright/issues" rel="noopener">Report a problem on GitHub</a>. Reports are public, so don’t attach a private document.</p>
+    </div>
+  </section>
+  <footer class="g"><p><a id="src" href="licenses/mupdf-and-pagewright.txt">Free and open source under the AGPL</a>. Built on <a href="https://mupdf.com" rel="noopener">MuPDF</a> and <a href="https://harfbuzz.github.io" rel="noopener">HarfBuzz</a>.</p></footer>
+</main>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="busy" hidden><div><b></b><span></span></div></div>
 <input type="file" id="file" hidden>
 <noscript>Pagewright needs JavaScript to open and edit files.</noscript>
 <script type="module" src="js/app.js"></script>
+<script type="module" src="js/home.js"></script>
 </body>
 </html>

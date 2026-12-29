@@ -15,4 +15,5 @@ Licence texts are in [`site/licenses`](site/licenses).
 | [Lucide](https://lucide.dev) | 1.96.0 | ISC | Icons |
 | [Tesseract.js](https://github.com/naptha/tesseract.js) | 7.0.0 | Apache-2.0 | Text recognition, loaded from a CDN when used |
 | Arimo, Tinos, Cousine, Carlito | | See `site/licenses/font-*.txt` | Built-in fonts |
+| [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) | | OFL-1.1 | Interface typeface |
 | [Fontsource](https://fontsource.org) | | Each font's own open licence | Web fonts, loaded from a CDN when used |
