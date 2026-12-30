@@ -11,7 +11,7 @@ export class TextEditor {
     this.wrap = el('div', { style: { position: 'absolute', left: 0, top: 0, transformOrigin: '0 0', zIndex: 4 } });
     this.ed = el('div.editor', { contentEditable: 'true', spellcheck: false, role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Edit text' });
     if (bg) this.ed.style.background = bg;
-    const lead = block ? block.leading : style.size * 1.2, sz = block ? block.lines[0].size : style.size;
+    const lead = block ? block.leading : style.size * 1.2, sz = block ? block.lines[0].size : style.size; this.size = sz; this.spacing = lead / sz;
     this.left = block ? block.a : x; this.top = block ? block.lines[0].base - lead / 2 - sz * .34 : y;
     this.lead = lead; this.wrap.append(this.ed); layer.append(this.wrap); this.place();
     this.render(block ? block.lines.map((l, i) => ({ src: i, hard: l.hard, pad: ['left', 'justify'].includes(this.align) ? l.a - block.a : 0, fit: l.b - l.a, ch: l.runs.flatMap(r => [...r.t].map(c => ({ c, s: r.s }))) })) : [{ src: null, hard: true, ch: [] }]);
@@ -27,7 +27,7 @@ export class TextEditor {
   place() { const [c, s] = this.dir, k = this.k; this.wrap.style.transform = `translate(${this.dx * k}px,${this.dy * k}px) matrix(${c},${s},${-s},${c},0,0)`; this.ed.style.left = this.left * k + 'px'; this.ed.style.top = this.top * k + 'px'; }
   box() {
     const st = this.ed.style, B = this.block, multi = this.width || (B && B.lines.length > 1) || (this.align !== 'left' && B);
-    st.lineHeight = B ? this.lead * this.k + 'px' : '1.2'; st.textAlign = this.align === 'justify' ? 'left' : this.align;
+    st.fontSize = this.size * this.k + 'px'; st.lineHeight = B ? this.lead * this.k + 'px' : this.spacing; st.textAlign = this.align === 'justify' ? 'left' : this.align;
     st.minWidth = (B ? (B.b - B.a) * this.k : 12) + 'px'; st.width = this.width ? this.width * this.k + 'px' : multi ? (B.b - B.a) * this.k + 'px' : ''; st.whiteSpace = this.width ? 'pre-wrap' : 'pre';
   }
   css(s) { return { fontFamily: cssFamily(s), fontSize: s.size * this.k + 'px', color: rgb2hex(s.color), fontWeight: s.bold ? 700 : 400, fontStyle: s.italic ? 'italic' : 'normal', textDecoration: [s.underline && 'underline', s.strike && 'line-through'].filter(Boolean).join(' ') || 'none' }; }
@@ -76,6 +76,15 @@ export class TextEditor {
   current() { const r = this.range; let n = r?.startContainer; if (n && r.startContainer !== r.endContainer && r.startOffset === (n.data?.length ?? -1)) n = r.endContainer; const e = n && (n.nodeType === 3 ? n.parentElement : n), s = e?.closest?.('[data-s]') || e?.querySelector?.('[data-s]'); return this.styles[+(s?.dataset.s ?? this.last)]; }
   setAlign(a) { this.align = a; this.alignChanged = true; if (!this.block && !this.width) { /* grows from its left edge */ } this.box(); }
   setWidth(w) { this.width = Math.max(20, w); this.reflow = true; for (const d of this.ed.children) d.style.letterSpacing = ''; this.box(); }
+  setSpacing(v) { // line spacing, as a multiple of the text size; the first line stays where it is
+    this.spacing = v; this.spacingChanged = true; if (this.block) { this.lead = v * this.size; this.top = this.block.lines[0].base - this.lead / 2 - this.size * .34; } this.place(); this.box();
+  }
+  toggleList(kind) { // puts a bullet or number before every paragraph, or takes it away again
+    const m = this.model(), mark = /^\s*(?:([•◦▪‣])|\d+[.)])\s+/, starts = m.filter((l, i) => (!i || m[i - 1].hard) && l.ch.some(c => c.c.trim())), text = l => l.ch.map(c => c.c).join('');
+    const on = starts.length && starts.every(l => { const x = mark.exec(text(l)); return x && !!x[1] === (kind === 'bullet'); });
+    starts.forEach((l, i) => { const old = mark.exec(text(l)); if (old) l.ch.splice(0, [...old[0]].length); if (!on) l.ch.unshift(...[...(kind === 'bullet' ? '• ' : `${i + 1}. `)].map(c => ({ c, s: l.ch[0]?.s ?? this.last }))); l.ls = ''; });
+    this.render(m); this.changed = true; this.flow(); this.caretEnd(); this.onSelect?.();
+  }
   insert(t) { const parts = t.replace(/\r/g, '').split('\n'); parts.forEach((p, i) => { if (i) document.execCommand('insertParagraph'); if (p) document.execCommand('insertText', false, p); }); }
   key(e) {
     e.stopPropagation(); const mod = e.ctrlKey || e.metaKey, c = this.current();

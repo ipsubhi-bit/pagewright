@@ -1,0 +1,6 @@
+GSAP 3.15.1 with ScrollTrigger and SplitText
+Copyright 2008-2026, GreenSock / Webflow. All rights reserved.
+
+Used under the Standard "No Charge" GSAP License: https://gsap.com/standard-license
+That licence is not an open-source licence and GSAP is not covered by the AGPL. The files in vendor/gsap are unmodified
+and are used only by the landing page (js/home.js). The editor runs without them.

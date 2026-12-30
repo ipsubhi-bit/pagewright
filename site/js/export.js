@@ -10,6 +10,11 @@ export async function images(pages, fmt, dpi, step) {
   const files = {}; for (const [i, n] of pages.entries()) { step(i, pages.length); files[`page-${String(n + 1).padStart(3, '0')}.${fmt}`] = fmt === 'svg' ? await pdf.exportSVG(n) : await pdf.exportImage(n, dpi, fmt); }
   const k = Object.keys(files); return k.length === 1 ? { bytes: files[k[0]], ext: fmt } : { bytes: zipSync(files, { level: 0 }), ext: 'zip' };
 }
+export async function pictures(pages, step) { // every picture in the file once, however often it is used
+  const all = []; for (const [i, n] of pages.entries()) { step(i, pages.length); for (const b of await pdf.pictures(n)) if (!all.some(a => a.length === b.length && a.every((v, j) => v === b[j]))) all.push(b); }
+  if (!all.length) throw new Error('There are no pictures in this file.');
+  return { count: all.length, bytes: zipSync(Object.fromEntries(all.map((b, i) => [`picture-${String(i + 1).padStart(3, '0')}.png`, b])), { level: 0 }) };
+}
 export async function text(pages, step) { const out = []; for (const [i, n] of pages.entries()) { step(i, pages.length); out.push(await pdf.exportText(n)); } return { bytes: strToU8(out.join('\n\n')), ext: 'txt' }; }
 export async function html(pages, step) { const out = []; for (const [i, n] of pages.entries()) { step(i, pages.length); out.push(await pdf.exportHTML(n)); } return { bytes: strToU8(`<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{background:#ddd}div{background:#fff;margin:1em auto}</style></head><body>${out.join('\n')}</body></html>`), ext: 'html' }; }
 

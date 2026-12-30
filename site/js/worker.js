@@ -6,7 +6,9 @@ const RGB = mu.ColorSpace.DeviceRGB;
 let doc = null, userPw = null, ownerPw = null, perms = -4, encrypted = false, readOnly = false, dirty = false;
 let cache = new Map();            // page index -> {page, text, glyphs}
 let embeds = new Map();           // font key -> {ref, mode, uni, marker, fd}
-let seq = 1;
+let seq = 1; const run = Date.now().toString(36); // names in the PDF carry this, or they would replace fonts and pictures from an earlier session
+const unis = new Map();           // marker -> {glyph: text} of a font written here, kept whole across edits
+let laid = [];                    // paragraphs written here: {n, a, b, bases}. MuPDF reads widely spaced lines as separate blocks
 
 const send = (m, t) => self.postMessage(m, t || []);
 const waiting = new Map();
@@ -152,12 +154,13 @@ function textOf(n) {
     }
     return { ...s, a, b, base, size: sz, runs };
   });
+  const together = (p, l) => laid.some(g => g.n === n && l.a > g.a - 2 && l.a < g.b && [p, l].every(q => g.bases.some(b => Math.abs(b - q.base) < .1)));
   const blocks = [];
   for (const l of lines) {
     let host = null;
-    if (!l.split && !l.wmode) for (let i = blocks.length - 1; i >= 0 && i > blocks.length - 6; i--) {
+    if (!l.split && !l.wmode) for (let i = blocks.length - 1; i >= 0; i--) {
       const B = blocks[i], p = B.lines.at(-1);
-      if (p.split || p.bid !== l.bid || Math.abs(p.dir[0] - l.dir[0]) + Math.abs(p.dir[1] - l.dir[1]) > .01) continue;
+      if (p.split || ((p.bid !== l.bid || i <= blocks.length - 6) && !together(p, l)) || Math.abs(p.dir[0] - l.dir[0]) + Math.abs(p.dir[1] - l.dir[1]) > .01) continue;
       const gap = l.base - p.base, big = Math.max(l.size, p.size);
       if (gap < .6 * big || gap > 2.1 * big || Math.abs(l.size - p.size) > .2 * big) continue;
       if (B.lines.length > 1 && gap > 1.35 * (p.base - B.lines.at(-2).base)) continue;
@@ -226,9 +229,9 @@ function embed(font) {
   let ref, mode = 'cid';
   try { ref = doc.addFont(font.mu); if (!ref.isDictionary()) ref = doc.addFont(renewed(font)); } catch { throw new FontMismatch(font.key); }
   if (!ref.isDictionary()) throw new FontMismatch(font.key);
-  const marker = 'f' + seq++;
-  ref.put('PWFont', doc.newString(marker));
-  e = { ref, mode, marker, uni: e?.uni || new Map(), name: 'PW' + marker, mu: font.mu };
+  const old = ref.get('PWFont'), known = old.isString() && unis.has(old.asString()), marker = known ? old.asString() : 'f' + run + '_' + seq++; // MuPDF hands back the same object when a font is added twice
+  if (!known) { ref.put('PWFont', doc.newString(marker)); unis.set(marker, e?.uni || new Map()); }
+  e = { ref, mode, marker, uni: unis.get(marker), name: 'PW' + marker, mu: font.mu };
   embeds.set(font.key, e); return e;
 }
 function writeToUnicode(e) {
@@ -284,7 +287,7 @@ class Painter {
     this.s.push(`BT /${e.name} 1 Tf ${this.color(color)} ${[m[0], m[1], m[2], m[3], m[4], m[5]].map(v => (Math.round(v * 1e5) / 1e5)).join(' ')} Tm <${this.code(e, g)}> Tj ET`);
   }
   span(text) { this.s.push(text ? actual(text) : 'EMC'); }
-  image(image, m) { const nm = 'PWim' + seq++; subdict(this.res, 'XObject').put(nm, image instanceof mu.PDFObject ? image : doc.addImage(image)); const f = mu.Matrix.concat([1, 0, 0, -1, 0, 1], m); this.s.push(`q ${f.map(num).join(' ')} cm /${nm} Do Q`); }
+  image(image, m) { const nm = 'PWim' + run + '_' + seq++; subdict(this.res, 'XObject').put(nm, image instanceof mu.PDFObject ? image : doc.addImage(image)); const f = mu.Matrix.concat([1, 0, 0, -1, 0, 1], m); this.s.push(`q ${f.map(num).join(' ')} cm /${nm} Do Q`); }
   finish(behind) { if (!this.s.length) return; for (const e of this.used) writeToUnicode(e); addContent(this.page, this.s.join('\n'), behind); }
 }
 
@@ -377,7 +380,7 @@ async function planBlock(n, id, edit, useOrig) {
   let lines = edit.lines ? edit.lines.map(l => ({ src: l.src, runs: cleanRuns(l.runs, T.styles), hard: l.hard })) : B.lines.map((l, i) => ({ src: i, runs: orig[i], hard: l.hard }));
   while (lines.length > 1 && !textOfRuns(lines.at(-1).runs).trim()) lines.pop();
   const width = edit.width || Math.max(B.b - B.a, 0), dx = edit.dx || 0, dy = edit.dy || 0, align = edit.align || B.align, leading = edit.leading || B.leading;
-  const force = !!edit.width || (edit.align && edit.align !== B.align) || !!edit.leading;
+  const force = !!edit.width || (edit.align && edit.align !== B.align);
   const moved = dx || dy;
   if (edit.reflow && edit.lines || edit.width) {
     const first = edit.width ? 0 : lines.findIndex((l, i) => l.src !== i || !sameRuns(l.runs, orig[i] || []));
@@ -401,7 +404,8 @@ async function planBlock(n, id, edit, useOrig) {
   const keep = new Set(), jobs = [];
   for (let k = 0; k < lines.length; k++) {
     const l = lines[k], same = orig.findIndex((o, j) => (j === k || j === l.src) && sameRuns(o, l.runs));
-    if (!force && same === k && !moved) { keep.add(k); continue; }
+    if (!force && same === k && !moved && !(edit.leading && k)) { // new line spacing moves every line but the first
+      keep.add(k); continue; }
     jobs.push({ k, l, exact: !force && same >= 0 ? same : -1 });
   }
   return { B, T, lines, slots, keep, jobs, width, align, dx, dy };
@@ -446,6 +450,7 @@ async function editBlocks(n, edits, name) { // edits: [{id, ...}] on one page, a
       const page = loadPage(n);
       for (const pl of plans) { pl.B.lines.forEach(l => l.styles = pl.T.styles); eraseText(page, pl.B.lines.filter((_, k) => !pl.keep.has(k))); }
       const pt = painter.p = new Painter(page); draws.forEach(d => d()); pt.finish(); verify(n, pt.expect);
+      for (const pl of plans) if (pl.slots?.length > 1) { const [ux, uy] = pl.B.dir, a = pl.B.a + pl.dx * ux + pl.dy * uy; laid.push({ n, a, b: a + pl.width, bases: pl.slots.map(s => s.base - pl.dx * uy + pl.dy * ux) }); }
     });
   });
 }
@@ -493,7 +498,7 @@ const api = {
   async open(bytes, magic, pw) {
     const pdf = /\.pdf$/i.test(magic) ? bytes : toPDF(bytes, magic);
     const r = openPDF(pdf, pw); if (r.needPassword) return r;
-    release(); doc = r.d; encrypted = r.enc; userPw = !r.enc ? null : r.level & 2 ? pw : r.needed ? null : ''; ownerPw = r.level & 4 ? pw : null; perms = r.enc ? doc.getTrailer().get('Encrypt', 'P').asNumber() | 0 : -4; readOnly = r.ro; embeds.clear(); book.reset(); dirty = !/\.pdf$/i.test(magic);
+    release(); doc = r.d; encrypted = r.enc; userPw = !r.enc ? null : r.level & 2 ? pw : r.needed ? null : ''; ownerPw = r.level & 4 ? pw : null; perms = r.enc ? doc.getTrailer().get('Encrypt', 'P').asNumber() | 0 : -4; readOnly = r.ro; embeds.clear(); unis.clear(); laid = []; book.reset(); dirty = !/\.pdf$/i.test(magic);
     if (!doc.countPages()) throw new Error('This file has no pages.');
     doc.enableJournal(); groups = [];
     let signed = false; try { signed = !!(doc.getTrailer().get('Root', 'AcroForm', 'SigFlags').asNumber() & 1); } catch {}
@@ -556,7 +561,7 @@ const api = {
 
   imageBytes(n, i) { return bytesOf(textOf(n).images[i].image.toPixmap().asPNG()); },
   addImage(n, bytes, rect) { op('Add image', () => { const p = new Painter(loadPage(n)); p.image(new mu.Image(bytes), [rect[2] - rect[0], 0, 0, rect[3] - rect[1], rect[0], rect[1]]); p.finish(); }); },
-  editImage(n, i, ed) { // {m} new placement, {remove}, {bytes} replacement
+  editImage(n, i, ed) { // {m} new placement, {remove}, {bytes} replacement, {back} behind everything else
     const ims = textOf(n).images, im = ims[i]; if (!im) throw new Error('That image is no longer on the page.');
     const hit = (r, x, y) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3], [x0, y0, x1, y1] = im.bbox;
     let best = null; // a spot covered by this image and as few others as possible
@@ -565,7 +570,7 @@ const api = {
       const page = loadPage(n), under = best.o.map(q => ({ m: q.m, ref: doc.addImage(q.image) })), mine = ed.remove ? null : ed.bytes ? new mu.Image(ed.bytes) : im.image, ref = mine && doc.addImage(mine);
       const a = page.createAnnotation('Redact'); a.setRect([best.x - .05, best.y - .05, best.x + .05, best.y + .05]); a.applyRedaction(0, 1, 0, 1);
       if (under.length) { const p = new Painter(page); under.forEach(u => p.image(u.ref, u.m)); p.finish(true); }
-      if (ref) { const p = new Painter(page); p.image(ref, ed.m || im.m); p.finish(); }
+      if (ref) { const p = new Painter(page); p.image(ref, ed.m || im.m); p.finish(ed.back); }
     });
   },
 
@@ -710,6 +715,10 @@ const api = {
     return bytesOf(d.saveToBuffer(opt));
   },
   markSaved() { dirty = false; return state(); },
+  blankPages() { // pages that would print as plain white; a page with a form field is never one
+    return [...Array(doc.countPages()).keys()].filter(i => { if (loadPage(i).getWidgets().length) return false; const { data } = api.render(i, .5); return !data.some(v => v < 245); });
+  },
+  pictures(n) { return textOf(n).images.map(({ image }) => { const p = image.toPixmap(), k = p.getColorSpace()?.getNumberOfComponents(); return bytesOf((k === 1 || k === 3 ? p : p.convertToColorSpace(RGB, true)).asPNG()); }); },
   exportImage(n, dpi, fmt, q) { const pix = pageAt(n).toPixmap(mu.Matrix.scale(dpi / 72, dpi / 72), RGB, false, true); return bytesOf(fmt === 'jpg' ? pix.asJPEG(q || 88, false) : pix.asPNG()); },
   exportSVG(n) { const b = pageAt(n).getBounds(), buf = new mu.Buffer(), w = new mu.DocumentWriter(buf, 'svg', 'text=path'); const dev = w.beginPage(b); pageAt(n).run(dev, mu.Matrix.identity); w.endPage(); w.close(); return bytesOf(buf); },
   exportText(n) { return pageAt(n).toStructuredText('preserve-whitespace').asText(); },
