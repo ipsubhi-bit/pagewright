@@ -15,5 +15,6 @@ Licence texts are in [`site/licenses`](site/licenses).
 | [Lucide](https://lucide.dev) | 1.96.0 | ISC | Icons |
 | [Tesseract.js](https://github.com/naptha/tesseract.js) | 7.0.0 | Apache-2.0 | Text recognition, loaded from a CDN when used |
 | Arimo, Tinos, Cousine, Carlito | | See `site/licenses/font-*.txt` | Built-in fonts |
-| [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) | | OFL-1.1 | Interface typeface |
+| [Inter](https://rsms.me/inter/) | 6.0.1 (Fontsource) | OFL-1.1 | Interface typeface |
+| [GSAP](https://gsap.com), ScrollTrigger, SplitText | 3.15.1 | [Standard "No Charge"](site/licenses/gsap.txt), not open source | Landing page motion only |
 | [Fontsource](https://fontsource.org) | | Each font's own open licence | Web fonts, loaded from a CDN when used |

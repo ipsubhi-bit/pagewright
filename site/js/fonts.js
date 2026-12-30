@@ -64,9 +64,10 @@ export function preview(id, bold = false, italic = false) { // CSS family for a 
   if (!previews.has(k)) { previews.add(k); for (const s of subs.includes('latin') ? ['latin'] : [subs[0]]) new FontFace('fs-' + id, `url(${CDN}${id}@latest/${s}-${w}-${st}.woff2)`, { weight: bold ? '700' : '400', style: st }).load().then(f => document.fonts.add(f)).catch(() => {}); }
   return 'fs-' + id;
 }
+const LOOKS = [[/carlito|calibri/, 'carlito'], [/arimo|arial|helvetica|liberationsans/, 'arimo'], [/tinos|times|liberationserif/, 'tinos'], [/cousine|courier|liberationmono/, 'cousine']]; // PDFs often mislabel fonts as serif, so the name decides first
 export function cssFamily(s) {
   const end = s.mono ? 'cousine, monospace' : s.serif ? 'tinos, serif' : 'arimo, sans-serif';
   if (s.family) return `"${preview(s.family, s.bold, s.italic)}", ${end}`;
-  const n = (s.device || s.name || '').replace(/["\\]/g, ''); return `"up-${n}", "${n}", ${end}`;
+  const n = (s.device || s.name || '').replace(/["\\]/g, ''); const look = LOOKS.find(l => l[0].test(flat(n))); return `"up-${n}", "${n}", ${look ? look[1] + ', ' : ''}${end}`;
 }
-export const fontLabel = s => s.family ? catalog[s.family]?.[0] || s.family : s.device || s.name || 'Font';
+export const fontLabel = s => { const id = s.family || (/^[a-z0-9]+(-[a-z0-9]+)+$/.test(s.name || '') && Object.keys(catalog).filter(k => s.name.startsWith(k + '-')).sort((a, b) => b.length - a.length)[0]); return id ? catalog[id]?.[0] || id : s.device || s.name || 'Font'; };

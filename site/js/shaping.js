@@ -31,6 +31,9 @@ export function prettyName(raw) {
   let n = raw.replace(/^[A-Z]{6}\+/, '').replace(/[,\-_ ]?(Bold|Italic|Oblique|Regular|Roman|Medium|SemiBold|Light|Book|BoldMT|ItalicMT)+(MT)?$/gi, '').replace(/(PS)?MT$|PS$/, '').replace(/[-,_]+$/, '');
   return n.replace(/([a-z])([A-Z])/g, '$1 $2') || raw;
 }
+export function ownFamily(name, cat) { // fonts written here keep their file name, often cut short: lora-latin-700-normal, noto-sans-devanagari-dev
+  let id = /^[a-z0-9]+(-[a-z0-9]+)+$/.test(name || '') ? name : ''; while (id && !cat[id]) id = id.slice(0, Math.max(0, id.lastIndexOf('-'))); return id;
+}
 const flat = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 class LoadedFont {
@@ -98,7 +101,7 @@ export class FontBook {
   async twin(st) {
     const n = flat(st.name || ''), hit = TWIN.find(t => t[0].test(n)); if (hit) return hit[1];
     const cat = await this.catalog(); this.byName ||= new Map(Object.entries(cat).map(([id, c]) => [flat(c[0]), id]));
-    return this.byName.get(n) || (st.mono ? 'cousine' : st.serif ? 'tinos' : 'arimo');
+    return ownFamily(st.name, cat) || this.byName.get(n) || (st.mono ? 'cousine' : st.serif ? 'tinos' : 'arimo');
   }
 
   // fonts to try for a style, best first; each is a function so nothing loads before it is needed

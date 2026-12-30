@@ -42,9 +42,13 @@ export function form(title, fields, ok, check) { // fields: {k, label, type, val
 export const hex2rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 export const rgb2hex = c => '#' + (c?.length === 1 ? [c[0], c[0], c[0]] : c?.length === 4 ? [0, 1, 2].map(i => (1 - c[i]) * (1 - c[3])) : c?.length ? c : [0, 0, 0]).map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('');
 export function download(bytes, name, type = 'application/octet-stream') { const u = URL.createObjectURL(new Blob([bytes], { type })), a = el('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
-export function drag(e, move, up) { // pointer drag with capture
+export const coarse = matchMedia('(pointer:coarse)').matches; // fingers: phones and tablets
+const drags = new Set(); export const stopDrags = () => drags.forEach(f => f()); // a second finger landed
+export const tap = (e, fn) => e.pointerType === 'touch' ? drag(e, null, (x, y, moved, v) => { if (!moved && v.type === 'pointerup') fn(null); }, 10) : fn(e); // a finger may be starting a scroll, so wait until it lifts; fn gets the press only if it can go on as a drag
+export function drag(e, move, up, slop = e.pointerType === 'touch' ? 6 : 3) { // pointer drag with capture; up also runs when the drag is cancelled, with v.type 'pointercancel'
   const t = e.currentTarget || e.target, x0 = e.clientX, y0 = e.clientY; let moved = false; t.setPointerCapture?.(e.pointerId);
-  const mv = v => { if (v.pointerId !== e.pointerId) return; if (!moved && Math.hypot(v.clientX - x0, v.clientY - y0) < 3) return; moved = true; move?.(v.clientX - x0, v.clientY - y0, v); };
-  const end = v => { if (v.pointerId !== e.pointerId) return; t.removeEventListener('pointermove', mv); t.removeEventListener('pointerup', end); t.removeEventListener('pointercancel', end); up?.(v.clientX - x0, v.clientY - y0, moved, v); };
+  const mv = v => { if (v.pointerId !== e.pointerId) return; if (!moved && Math.hypot(v.clientX - x0, v.clientY - y0) < slop) return; moved = true; move?.(v.clientX - x0, v.clientY - y0, v); };
+  const end = v => { if (v.pointerId !== e.pointerId) return; t.removeEventListener('pointermove', mv); t.removeEventListener('pointerup', end); t.removeEventListener('pointercancel', end); drags.delete(stop); up?.(v.clientX - x0, v.clientY - y0, moved, v); };
+  const stop = () => end({ type: 'pointercancel', pointerId: e.pointerId, clientX: x0, clientY: y0 }); drags.add(stop);
   t.addEventListener('pointermove', mv); t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
 }
