@@ -8,7 +8,6 @@ let cache = new Map();            // page index -> {page, text, glyphs}
 let embeds = new Map();           // font key -> {ref, mode, uni, marker, fd}
 let seq = 1; const run = Date.now().toString(36); // names in the PDF carry this, or they would replace fonts and pictures from an earlier session
 const unis = new Map();           // marker -> {glyph: text} of a font written here, kept whole across edits
-let laid = [];                    // paragraphs written here: {n, a, b, bases}. MuPDF reads widely spaced lines as separate blocks
 
 const send = (m, t) => self.postMessage(m, t || []);
 const waiting = new Map();
@@ -107,6 +106,14 @@ function glyphsOf(n) {
 
 const toRGB = c => !c || !c.length ? [0, 0, 0] : c.length === 1 ? [c[0], c[0], c[0]] : c.length === 3 ? [...c] : [0, 1, 2].map(i => (1 - c[i]) * (1 - c[3]));
 
+// Where the lines of each paragraph written here are, as [a, b, ...bases]. Changed lines go to the end of the page, so
+// MuPDF reads them as separate blocks. Kept on the page itself, so it follows saving, undo and moving pages.
+// shortcut: positions are as displayed, so rotating or cropping the page loses the link; store PDF coordinates if that matters
+const LAID = 'PagewrightLines';
+const laidOn = page => { const out = [], v = page.get(LAID); if (v.isArray()) v.forEach(g => { const q = []; if (g.isArray()) g.forEach(x => q.push(x.asNumber())); if (q.length > 3) out.push(q); }); return out; };
+const graft = (to, from, i) => { const l = laidOn(from.findPage(i)); doc.graftPage(to, from, i); if (l.length) doc.findPage(to).put(LAID, l); }; // graftPage leaves out keys it doesn't know
+const isIn = ([a, b, ...bases], l) => l.a > a - 2 && l.a < b && bases.some(y => Math.abs(y - l.base) < .1);
+
 function textOf(n) {
   const c = P(n); if (c.text) return c.text;
   glyphsOf(n);
@@ -154,7 +161,12 @@ function textOf(n) {
     }
     return { ...s, a, b, base, size: sz, runs };
   });
-  const together = (p, l) => laid.some(g => g.n === n && l.a > g.a - 2 && l.a < g.b && [p, l].every(q => g.bases.some(b => Math.abs(b - q.base) < .1)));
+  const laid = laidOn(doc.findPage(n)), together = (p, l) => laid.some(g => isIn(g, p) && isIn(g, l));
+  for (const g of laid) { // back into reading order
+    const own = lines.filter(l => !l.split && !l.wmode && isIn(g, l)); if (own.length < 2) continue;
+    const at = lines.indexOf(own[0]), rest = lines.filter(l => !own.includes(l));
+    lines.splice(0, lines.length, ...rest.slice(0, at), ...own.sort((p, q) => p.base - q.base), ...rest.slice(at));
+  }
   const blocks = [];
   for (const l of lines) {
     let host = null;
@@ -450,7 +462,9 @@ async function editBlocks(n, edits, name) { // edits: [{id, ...}] on one page, a
       const page = loadPage(n);
       for (const pl of plans) { pl.B.lines.forEach(l => l.styles = pl.T.styles); eraseText(page, pl.B.lines.filter((_, k) => !pl.keep.has(k))); }
       const pt = painter.p = new Painter(page); draws.forEach(d => d()); pt.finish(); verify(n, pt.expect);
-      for (const pl of plans) if (pl.slots?.length > 1) { const [ux, uy] = pl.B.dir, a = pl.B.a + pl.dx * ux + pl.dy * uy; laid.push({ n, a, b: a + pl.width, bases: pl.slots.map(s => s.base - pl.dx * uy + pl.dy * ux) }); }
+      const at = doc.findPage(n), laid = laidOn(at).filter(g => !plans.some(pl => pl.B.lines.every(l => isIn(g, l))));
+      for (const pl of plans) if (pl.slots?.length > 1) { const [ux, uy] = pl.B.dir, a = pl.B.a + pl.dx * ux + pl.dy * uy; laid.push([a, a + pl.width, ...pl.slots.map(s => s.base - pl.dx * uy + pl.dy * ux)]); }
+      at.put(LAID, laid);
     });
   });
 }
@@ -498,7 +512,7 @@ const api = {
   async open(bytes, magic, pw) {
     const pdf = /\.pdf$/i.test(magic) ? bytes : toPDF(bytes, magic);
     const r = openPDF(pdf, pw); if (r.needPassword) return r;
-    release(); doc = r.d; encrypted = r.enc; userPw = !r.enc ? null : r.level & 2 ? pw : r.needed ? null : ''; ownerPw = r.level & 4 ? pw : null; perms = r.enc ? doc.getTrailer().get('Encrypt', 'P').asNumber() | 0 : -4; readOnly = r.ro; embeds.clear(); unis.clear(); laid = []; book.reset(); dirty = !/\.pdf$/i.test(magic);
+    release(); doc = r.d; encrypted = r.enc; userPw = !r.enc ? null : r.level & 2 ? pw : r.needed ? null : ''; ownerPw = r.level & 4 ? pw : null; perms = r.enc ? doc.getTrailer().get('Encrypt', 'P').asNumber() | 0 : -4; readOnly = r.ro; embeds.clear(); unis.clear(); book.reset(); dirty = !/\.pdf$/i.test(magic);
     if (!doc.countPages()) throw new Error('This file has no pages.');
     doc.enableJournal(); groups = [];
     let signed = false; try { signed = !!(doc.getTrailer().get('Root', 'AcroForm', 'SigFlags').asNumber() & 1); } catch {}
@@ -624,7 +638,7 @@ const api = {
       if (kind === 'delete') { if (has.size >= all.length) throw new Error('A PDF needs at least one page.'); [...has].sort((a, b) => b - a).forEach(i => doc.deletePage(i)); }
       if (kind === 'rotate') for (const i of list) { const o = doc.findPage(i), r = o.getInheritable('Rotate'); o.put('Rotate', ((((r && !r.isNull() ? r.asNumber() : 0) + arg) % 360) + 360) % 360); }
       if (kind === 'order') doc.rearrangePages(list);
-      if (kind === 'duplicate') [...list].sort((a, b) => b - a).forEach(i => doc.graftPage(i + 1, doc, i));
+      if (kind === 'duplicate') [...list].sort((a, b) => b - a).forEach(i => graft(i + 1, doc, i));
       if (kind === 'blank') { const b = arg.size || (() => { const r = loadPage(Math.min(all.length - 1, Math.max(0, arg.at - 1))).getBounds(); return [r[2] - r[0], r[3] - r[1]]; })(); doc.insertPage(arg.at, doc.addPage([0, 0, b[0], b[1]], 0, {}, '')); }
       if (kind === 'crop') for (const i of list) { const p = loadPage(i), b = p.getBounds(); p.setPageBox('CropBox', arg ? [Math.max(b[0], arg[0]), Math.max(b[1], arg[1]), Math.min(b[2], arg[2]), Math.min(b[3], arg[3])] : (p.getObject().delete('CropBox'), p.getBounds('MediaBox'))); }
     });
@@ -658,7 +672,7 @@ const api = {
   insertFile(bytes, magic, at, pw) {
     const r = openPDF(/\.pdf$/i.test(magic) ? bytes : toPDF(bytes, magic), pw); if (r.needPassword) return r;
     if (r.ro) throw new Error('That file is protected and does not allow copying its pages.');
-    const k = r.d.countPages(); op('Insert file', () => { for (let i = 0; i < k; i++) doc.graftPage(at + i, r.d, i); }); return { added: k };
+    const k = r.d.countPages(); op('Insert file', () => { for (let i = 0; i < k; i++) graft(at + i, r.d, i); }); return { added: k };
   },
 
   async search(q, o = {}) {
